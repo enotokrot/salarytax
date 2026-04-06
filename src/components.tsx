@@ -17,6 +17,7 @@ export const AppShell = ({
 }) => (
   <div className={darkMode ? 'dark' : 'light'} dir="rtl" lang="he">
     <div className="min-h-screen pb-24 lg:pb-0">
+      <div className="main-screen-background pointer-events-none fixed inset-y-0 left-0 right-0 lg:right-64" />
       <aside className="glass fixed inset-y-0 right-0 z-20 hidden w-64 border-l border-white/10 bg-surface/85 p-5 lg:block">
         <div className="mb-8">
           <div className="font-heading text-2xl font-bold text-text">Tax Alpha IL</div>
@@ -53,8 +54,7 @@ export const AppShell = ({
           מצב תצוגה: {darkMode ? 'כהה' : 'בהיר'}
         </button>
       </aside>
-      <main className="relative mx-auto min-h-screen max-w-[1800px] overflow-hidden px-4 pb-10 pt-4 sm:px-6 lg:pr-72 lg:pl-8 lg:pt-8">
-        <div className="main-screen-background pointer-events-none absolute inset-0 rounded-[36px]" />
+      <main className="relative z-10 mx-auto min-h-screen max-w-[1800px] overflow-hidden px-4 pb-10 pt-4 sm:px-6 lg:pr-72 lg:pl-8 lg:pt-8">
         <div className="relative z-10">{children}</div>
       </main>
       <nav className="glass fixed inset-x-3 bottom-3 z-30 grid grid-cols-4 gap-2 rounded-3xl border border-white/10 bg-surface/90 p-2 lg:hidden">
