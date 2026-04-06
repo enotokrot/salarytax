@@ -1,0 +1,72 @@
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Hebrew:wght@400;500;700;800&family=Sora:wght@400;600;700;800&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+  font-family: 'Noto Sans Hebrew', sans-serif;
+  background:
+    radial-gradient(circle at top right, rgba(240, 165, 0, 0.14), transparent 26%),
+    radial-gradient(circle at bottom left, rgba(0, 212, 170, 0.1), transparent 24%),
+    #0f1117;
+  color: #f0f0f0;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background: transparent;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+input,
+select,
+button {
+  font: inherit;
+}
+
+.dark {
+  color-scheme: dark;
+}
+
+.light {
+  color-scheme: light;
+  --bg-main: #f7f5f0;
+  --bg-surface: #ffffff;
+  --bg-card: #fffdf8;
+  --text-main: #17191f;
+  --text-muted: #5f6778;
+  --border-color: rgba(23, 25, 31, 0.09);
+}
+
+body,
+#root {
+  background:
+    radial-gradient(circle at top right, rgba(240, 165, 0, 0.14), transparent 26%),
+    radial-gradient(circle at bottom left, rgba(0, 212, 170, 0.1), transparent 24%),
+    var(--bg-main, #0f1117);
+  color: var(--text-main, #f0f0f0);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(240, 165, 0, 0.35);
+  border-radius: 999px;
+}
+
+.glass {
+  backdrop-filter: blur(14px);
+}
