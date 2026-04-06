@@ -53,8 +53,9 @@ export const AppShell = ({
           מצב תצוגה: {darkMode ? 'כהה' : 'בהיר'}
         </button>
       </aside>
-      <main className="mx-auto min-h-screen max-w-[1800px] px-4 pb-10 pt-4 sm:px-6 lg:pr-72 lg:pl-8 lg:pt-8">
-        {children}
+      <main className="relative mx-auto min-h-screen max-w-[1800px] overflow-hidden px-4 pb-10 pt-4 sm:px-6 lg:pr-72 lg:pl-8 lg:pt-8">
+        <div className="main-screen-background pointer-events-none absolute inset-0 rounded-[36px]" />
+        <div className="relative z-10">{children}</div>
       </main>
       <nav className="glass fixed inset-x-3 bottom-3 z-30 grid grid-cols-4 gap-2 rounded-3xl border border-white/10 bg-surface/90 p-2 lg:hidden">
         {navItems.map((item) => (

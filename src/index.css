@@ -70,3 +70,25 @@ body,
 .glass {
   backdrop-filter: blur(14px);
 }
+
+.main-screen-background {
+  background:
+    linear-gradient(180deg, rgba(15, 17, 23, 0.72), rgba(15, 17, 23, 0.84)),
+    radial-gradient(circle at top right, rgba(240, 165, 0, 0.08), transparent 24%),
+    url('/main-background.jpg');
+  background-position: center center;
+  background-repeat: no-repeat;
+  background-size: cover;
+  opacity: 0.42;
+  filter: saturate(0.95) contrast(1.02);
+}
+
+.light .main-screen-background {
+  background:
+    linear-gradient(180deg, rgba(247, 245, 240, 0.78), rgba(247, 245, 240, 0.88)),
+    url('/main-background.jpg');
+  background-position: center center;
+  background-repeat: no-repeat;
+  background-size: cover;
+  opacity: 0.18;
+}
