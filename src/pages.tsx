@@ -7,6 +7,8 @@ import {
   Legend,
   Line,
   LineChart,
+  Pie,
+  PieChart,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
@@ -37,9 +39,7 @@ import {
   currency,
   generateInsights,
   getFullFinancialSummary,
-  getKpiSummary,
   getNarrativeSummary,
-  getTaxDistribution,
   percent,
   projectFeeImpact,
   projectPensionFromSalaryTimeline,
@@ -56,6 +56,35 @@ const tooltipStyle = {
   border: '1px solid rgba(255,255,255,0.08)',
   borderRadius: '18px',
   color: '#f0f0f0',
+};
+
+const PieTooltipContent = ({
+  active,
+  payload,
+  gross,
+}: {
+  active?: boolean;
+  payload?: Array<{ name?: string; value?: number; payload?: { fill?: string } }>;
+  gross: number;
+}) => {
+  if (!active || !payload?.length) return null;
+  const item = payload[0];
+  const value = item.value ?? 0;
+  const ratio = gross > 0 ? value / gross : 0;
+
+  return (
+    <div className="rounded-2xl border border-gold/25 bg-ink/95 px-4 py-3 text-right shadow-ambient">
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-sm font-medium text-text">{item.name}</span>
+        <span
+          className="inline-block h-3 w-3 rounded-full"
+          style={{ backgroundColor: item.payload?.fill ?? '#f0a500' }}
+        />
+      </div>
+      <div className="mt-2 font-heading text-xl text-text">{currency(value)}</div>
+      <div className="mt-1 text-xs text-muted">{percent(ratio)} מהברוטו</div>
+    </div>
+  );
 };
 
 const degreeOptions = [
@@ -208,10 +237,6 @@ export const SalaryPage = () => {
   const annualTotalTaxes = annualSalaryTax + activeRsuTrack.total;
   const annualNetAfterRsu = combinedAnnualGross - annualTotalTaxes;
   const annualSalaryOnlyNet = result.net * 12;
-  const annualSalaryOnlyIncomeTax = result.incomeTax * 12;
-  const annualSalaryOnlyBituachLeumi = result.bituachLeumi * 12;
-  const annualSalaryOnlyHealth = result.health * 12;
-  const annualSalaryOnlyPension = result.pensionDeduction * 12;
   const currentSummary = useMemo(
     () =>
       getFullFinancialSummary({
@@ -258,9 +283,16 @@ export const SalaryPage = () => {
       ),
     [gross, pensionRate, gender, children, maritalStatus, degree, compareGross, comparePensionRate],
   );
-  const kpiSummary = useMemo(() => getKpiSummary(currentSummary), [currentSummary]);
-  const taxDistribution = useMemo(() => getTaxDistribution(currentSummary), [currentSummary]);
   const narrativeSummary = useMemo(() => getNarrativeSummary(currentSummary), [currentSummary]);
+  const monthlyDistribution = useMemo(
+    () => [
+      { name: 'נטו', value: result.net, fill: '#00d4aa' },
+      { name: 'מס הכנסה', value: result.incomeTax, fill: '#f0a500' },
+      { name: 'ביטוח לאומי + בריאות', value: result.bituachLeumi + result.health, fill: '#ef4444' },
+      { name: 'פנסיה', value: result.pensionDeduction, fill: '#60a5fa' },
+    ],
+    [result],
+  );
   return (
     <div className="space-y-6">
       <PageHeader
@@ -337,36 +369,30 @@ export const SalaryPage = () => {
                 accent="text-teal"
                 helper={`שנתי: ${currency(result.net * 12)}`}
               />
-              <MetricCard label="מס הכנסה" value={currency(result.incomeTax)} helper={`לפני זיכויים: ${currency(result.incomeTaxRaw)}`} />
-              <MetricCard label="שיעור מס אפקטיבי" value={percent(result.effectiveRate)} helper="כולל פנסיה" />
-              <MetricCard label="שיעור שולי" value={percent(result.marginalCombined)} helper="מס + לאומי + בריאות" />
+              <MetricCard label="מס חודשי כולל" value={currency(result.totalTax)} helper="כולל פנסיה, בריאות ולאומי" />
+              <MetricCard label="שיעור מס אפקטיבי" value={percent(result.effectiveRate)} helper="מתוך הברוטו" />
+              <MetricCard label="שיעור שולי" value={percent(result.marginalCombined)} helper="על השקל הבא" />
             </div>
-            <div className="mt-6 grid gap-4 md:grid-cols-4">
-              <MetricCard label="ביטוח לאומי" value={currency(result.bituachLeumi)} accent="text-warning" />
-              <MetricCard label="בריאות" value={currency(result.health)} accent="text-danger" />
-              <MetricCard label="פנסיה" value={currency(result.pensionDeduction)} accent="text-sky-400" />
-              <MetricCard label="שווי נקודות זיכוי" value={currency(result.creditValue)} helper={`${result.creditPoints.toFixed(2)} נק׳`} />
-            </div>
-            <div className="mt-6 grid gap-4 md:grid-cols-4">
-              {kpiSummary.map((item) => (
-                <MetricCard
-                  key={item.label}
-                  label={`Engine: ${item.label}`}
-                  value={item.label.includes('מס אפקטיבי') ? percent(item.value) : currency(item.value)}
-                  accent={
-                    item.tone === 'positive'
-                      ? 'text-success'
-                      : item.tone === 'negative'
-                        ? 'text-danger'
-                        : item.tone === 'warning'
-                          ? 'text-warning'
-                          : 'text-text'
-                  }
-                />
-              ))}
+            <div className="mt-5 grid gap-3 md:grid-cols-4">
+              <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+                <div className="text-xs text-muted">מס הכנסה</div>
+                <div className="mt-2 font-heading text-xl text-gold">{currency(result.incomeTax)}</div>
+              </div>
+              <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+                <div className="text-xs text-muted">לאומי + בריאות</div>
+                <div className="mt-2 font-heading text-xl text-danger">{currency(result.bituachLeumi + result.health)}</div>
+              </div>
+              <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+                <div className="text-xs text-muted">פנסיה</div>
+                <div className="mt-2 font-heading text-xl text-sky-400">{currency(result.pensionDeduction)}</div>
+              </div>
+              <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+                <div className="text-xs text-muted">נקודות זיכוי</div>
+                <div className="mt-2 font-heading text-xl text-text">{currency(result.creditValue)}</div>
+              </div>
             </div>
             <div className="mt-5 rounded-3xl border border-white/10 bg-white/[0.03] p-4 text-sm leading-7 text-muted">
-              {narrativeSummary}
+              {narrativeSummary} ההוצאה המרכזית אצלך כרגע היא {result.incomeTax > result.pensionDeduction ? 'מס הכנסה' : 'הפקדה לפנסיה'}.
             </div>
           </Panel>
           <Panel>
@@ -409,51 +435,64 @@ export const SalaryPage = () => {
               ) : null}
             </div>
           </Panel>
-          <Panel className="h-[320px]">
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="font-heading text-xl text-text">פירוק שנתי של השכר</h2>
-              <span className="text-xs text-muted">ברוטו שנתי מול רכיבי הנטו והמס</span>
-            </div>
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                layout="vertical"
-                data={[
-                  {
-                    label: 'שכר שנתי',
-                    net: annualSalaryOnlyNet,
-                    incomeTax: annualSalaryOnlyIncomeTax,
-                    bituachLeumi: annualSalaryOnlyBituachLeumi,
-                    health: annualSalaryOnlyHealth,
-                    pension: annualSalaryOnlyPension,
-                  },
-                ]}
-                margin={{ top: 10, right: 10, left: 10, bottom: 20 }}
-              >
-                <CartesianGrid stroke={gridStroke} horizontal={false} />
-                <XAxis type="number" tick={{ fill: chartText }} />
-                <YAxis type="category" dataKey="label" tick={{ fill: chartText }} />
-                <Tooltip formatter={(value: number) => currency(value)} contentStyle={tooltipStyle} />
-                <Legend />
-                <Bar dataKey="net" stackId="salaryAnnual" fill="#00d4aa" name="נטו שנתי" radius={[0, 12, 12, 0]} />
-                <Bar dataKey="incomeTax" stackId="salaryAnnual" fill="#f0a500" name="מס הכנסה שנתי" />
-                <Bar dataKey="bituachLeumi" stackId="salaryAnnual" fill="#f59e0b" name="ביטוח לאומי שנתי" />
-                <Bar dataKey="health" stackId="salaryAnnual" fill="#ef4444" name="בריאות שנתית" />
-                <Bar dataKey="pension" stackId="salaryAnnual" fill="#60a5fa" name="פנסיה שנתית" />
-              </BarChart>
-            </ResponsiveContainer>
-          </Panel>
           <Panel>
             <div className="mb-4 flex items-center justify-between">
-              <h2 className="font-heading text-xl text-text">Tax Distribution API View</h2>
-              <span className="text-xs text-muted">logic layer support</span>
+              <h2 className="font-heading text-xl text-text">לאן הולך הברוטו</h2>
+              <span className="text-xs text-muted">חלוקה חודשית פשוטה</span>
             </div>
-            <div className="grid gap-3 md:grid-cols-5">
-              {taxDistribution.map((item) => (
-                <div key={item.label} className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-                  <div className="text-xs text-muted">{item.label}</div>
-                  <div className="mt-2 font-heading text-xl text-text">{currency(item.value)}</div>
+            <div className="grid gap-6 xl:grid-cols-[320px_1fr]">
+              <div className="mx-auto h-[260px] w-full max-w-[320px]">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={monthlyDistribution}
+                      dataKey="value"
+                      nameKey="name"
+                      innerRadius={62}
+                      outerRadius={96}
+                      paddingAngle={3}
+                      cx="50%"
+                      cy="50%"
+                    >
+                      {monthlyDistribution.map((entry) => (
+                        <Cell key={entry.name} fill={entry.fill} />
+                      ))}
+                    </Pie>
+                    <Tooltip content={<PieTooltipContent gross={gross} />} />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {monthlyDistribution.map((item) => (
+                  <div key={item.name} className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="font-heading text-xl text-text">{currency(item.value)}</span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm text-muted">{item.name}</span>
+                        <span className="inline-block h-3 w-3 rounded-full" style={{ backgroundColor: item.fill }} />
+                      </div>
+                    </div>
+                    <div className="mt-2 text-xs text-muted">{percent(item.value / Math.max(gross, 1))} מהברוטו</div>
+                  </div>
+                ))}
+                <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 sm:col-span-2">
+                  <div className="text-sm text-muted">מבט שנתי פשוט</div>
+                  <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                    <div>
+                      <div className="text-xs text-muted">ברוטו שנתי</div>
+                      <div className="mt-1 font-heading text-xl text-gold">{currency(gross * 12)}</div>
+                    </div>
+                    <div>
+                      <div className="text-xs text-muted">נטו שנתי</div>
+                      <div className="mt-1 font-heading text-xl text-success">{currency(annualSalaryOnlyNet)}</div>
+                    </div>
+                    <div>
+                      <div className="text-xs text-muted">ניכויים שנתיים</div>
+                      <div className="mt-1 font-heading text-xl text-danger">{currency(annualSalaryTax)}</div>
+                    </div>
+                  </div>
                 </div>
-              ))}
+              </div>
             </div>
           </Panel>
           <Panel>
