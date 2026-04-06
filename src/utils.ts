@@ -1,28 +1,41 @@
-import { DegreeLevel, Gender, MaritalStatus } from './types';
+import { DegreeLevel, EnhancedRsuInput, FullFinancialSummaryInput, Gender, MaritalStatus, MonthlySalaryInput } from './types';
+import {
+  ANNUAL_POINT_VALUE as TAX_ANNUAL_POINT_VALUE,
+  MAS_YASAF_THRESHOLD as TAX_MAS_YASAF_THRESHOLD,
+  MONTHLY_POINT_VALUE as TAX_MONTHLY_POINT_VALUE,
+  annualTaxBrackets as annualTaxBracketsEngine,
+  calculateBituachLeumi as calculateBituachLeumiEngine,
+  calculateCreditPoints as calculateCreditPointsEngine,
+  calculateHealth as calculateHealthEngine,
+  calculateMonthlySalaryEngine,
+  calculateProgressiveTax as calculateProgressiveTaxEngine,
+  clamp as clampEngine,
+  monthlyTaxBrackets as monthlyTaxBracketsEngine,
+} from './engine/tax';
+import {
+  compareScenarios as compareScenariosEngine,
+  generateInsights as generateInsightsEngine,
+  getFullFinancialSummary as getFullFinancialSummaryEngine,
+  getKpiSummary as getKpiSummaryEngine,
+  getNarrativeSummary as getNarrativeSummaryEngine,
+  getTaxDistribution as getTaxDistributionEngine,
+} from './engine/summary';
+import {
+  calculateEnhancedRsuResult,
+  calculateLegacyRsuComparison,
+} from './engine/rsu';
+import {
+  validateMonthlySalaryInput,
+  validateRsuInput,
+} from './engine/validation';
 
-export const MONTHLY_POINT_VALUE = 242;
-export const ANNUAL_POINT_VALUE = 2904;
-export const MAS_YASAF_THRESHOLD = 721560;
+export const MONTHLY_POINT_VALUE = TAX_MONTHLY_POINT_VALUE;
+export const ANNUAL_POINT_VALUE = TAX_ANNUAL_POINT_VALUE;
+export const MAS_YASAF_THRESHOLD = TAX_MAS_YASAF_THRESHOLD;
 
-export const monthlyTaxBrackets = [
-  { upTo: 7010, rate: 0.1 },
-  { upTo: 10060, rate: 0.14 },
-  { upTo: 16150, rate: 0.2 },
-  { upTo: 21240, rate: 0.31 },
-  { upTo: 43370, rate: 0.35 },
-  { upTo: 55890, rate: 0.47 },
-  { upTo: Number.POSITIVE_INFINITY, rate: 0.5 },
-];
+export const monthlyTaxBrackets = monthlyTaxBracketsEngine;
 
-export const annualTaxBrackets = [
-  { upTo: 84120, rate: 0.1 },
-  { upTo: 120720, rate: 0.14 },
-  { upTo: 193800, rate: 0.2 },
-  { upTo: 254880, rate: 0.31 },
-  { upTo: 520440, rate: 0.35 },
-  { upTo: 670680, rate: 0.47 },
-  { upTo: Number.POSITIVE_INFINITY, rate: 0.5 },
-];
+export const annualTaxBrackets = annualTaxBracketsEngine;
 
 export const currency = (value: number) =>
   new Intl.NumberFormat('he-IL', {
@@ -42,63 +55,15 @@ export const compactCurrency = (value: number) =>
 export const percent = (value: number, digits = 1) =>
   `${(Number.isFinite(value) ? value * 100 : 0).toFixed(digits)}%`;
 
-export const clamp = (value: number, min: number, max: number) =>
-  Math.min(max, Math.max(min, value));
+export const clamp = clampEngine;
 
-export const calculateProgressiveTax = (
-  amount: number,
-  brackets: Array<{ upTo: number; rate: number }>,
-) => {
-  let previous = 0;
-  let tax = 0;
-  const breakdown = brackets.map((bracket) => {
-    const taxable = Math.max(0, Math.min(amount, bracket.upTo) - previous);
-    const segmentTax = taxable * bracket.rate;
-    previous = bracket.upTo;
-    tax += segmentTax;
-    return { ...bracket, taxable, tax: segmentTax };
-  });
+export const calculateProgressiveTax = calculateProgressiveTaxEngine;
 
-  return { tax, breakdown };
-};
+export const calculateCreditPoints = calculateCreditPointsEngine;
 
-export const calculateCreditPoints = ({
-  gender,
-  children,
-  maritalStatus,
-  degree,
-  annual = false,
-}: {
-  gender: Gender;
-  children: number;
-  maritalStatus: MaritalStatus;
-  degree?: DegreeLevel;
-  annual?: boolean;
-}) => {
-  const base = gender === 'female' ? 2.75 : 2.25;
-  const childPoints = children * (gender === 'female' ? 2.5 : 2);
-  const singleParent = maritalStatus === 'single-parent' ? 1 : 0;
-  const degreePoints =
-    degree === 'master' ? 1.5 : degree === 'bachelor' ? 1 : 0;
-  const points = base + childPoints + singleParent + degreePoints;
+export const calculateBituachLeumi = calculateBituachLeumiEngine;
 
-  return {
-    points,
-    value: points * (annual ? ANNUAL_POINT_VALUE : MONTHLY_POINT_VALUE),
-  };
-};
-
-export const calculateBituachLeumi = (salary: number) => {
-  const low = Math.min(salary, 7522) * 0.004;
-  const high = Math.max(0, Math.min(salary, 47465) - 7522) * 0.07;
-  return low + high;
-};
-
-export const calculateHealth = (salary: number) => {
-  const low = Math.min(salary, 7522) * 0.031;
-  const high = Math.max(0, salary - 7522) * 0.05;
-  return low + high;
-};
+export const calculateHealth = calculateHealthEngine;
 
 export const calculateMonthlySalary = ({
   gross,
@@ -114,37 +79,15 @@ export const calculateMonthlySalary = ({
   children: number;
   maritalStatus: MaritalStatus;
   degree: DegreeLevel;
-}) => {
-  const pensionDeduction = gross * clamp(pensionRate, 0, 0.07);
-  const taxableIncome = Math.max(0, gross - pensionDeduction);
-  const incomeTaxRaw = calculateProgressiveTax(taxableIncome, monthlyTaxBrackets);
-  const credits = calculateCreditPoints({ gender, children, maritalStatus, degree });
-  const incomeTax = Math.max(0, incomeTaxRaw.tax - credits.value);
-  const bituachLeumi = calculateBituachLeumi(gross);
-  const health = calculateHealth(gross);
-  const net = gross - incomeTax - bituachLeumi - health - pensionDeduction;
-  const totalTax = incomeTax + bituachLeumi + health + pensionDeduction;
-  const marginalIncomeRate =
-    monthlyTaxBrackets.find((bracket) => gross <= bracket.upTo)?.rate ?? 0.5;
-  const marginalCombined = marginalIncomeRate + (gross <= 7522 ? 0.035 : gross <= 47465 ? 0.12 : 0.05);
-
-  return {
+}) =>
+  calculateMonthlySalaryEngine({
     gross,
-    taxableIncome,
-    pensionDeduction,
-    incomeTax,
-    incomeTaxRaw: incomeTaxRaw.tax,
-    incomeBreakdown: incomeTaxRaw.breakdown,
-    creditValue: credits.value,
-    creditPoints: credits.points,
-    bituachLeumi,
-    health,
-    net,
-    totalTax,
-    effectiveRate: totalTax / gross,
-    marginalCombined,
-  };
-};
+    pensionRate,
+    gender,
+    children,
+    maritalStatus,
+    degree,
+  });
 
 export const calculateAnnualRefund = ({
   monthlyGross,
@@ -201,50 +144,13 @@ export const calculateRsuTax = ({
   monthlySalary: number;
   monthsHeld: number;
   gender: Gender;
-}) => {
-  const annualSalary = monthlySalary * 12;
-  const salaryTax = calculateProgressiveTax(annualSalary, annualTaxBrackets).tax;
-  const extraIncomeTax =
-    calculateProgressiveTax(annualSalary + rsuGain, annualTaxBrackets).tax - salaryTax;
-  const creditsBase = calculateCreditPoints({
-    gender,
-    children: 0,
-    maritalStatus: 'single',
-    annual: true,
-  }).value;
-  const beforeBase = Math.max(0, extraIncomeTax);
-  const beforeMasYasaf = Math.max(0, annualSalary + rsuGain - MAS_YASAF_THRESHOLD) * 0.03;
-  const beforeTotal = beforeBase + beforeMasYasaf;
-
-  const capitalTax = rsuGain * 0.25;
-  const remainingThreshold = Math.max(0, MAS_YASAF_THRESHOLD - annualSalary);
-  const capitalAboveThreshold = Math.max(0, rsuGain - remainingThreshold);
-  const afterMasYasaf3 = Math.max(0, annualSalary + rsuGain - MAS_YASAF_THRESHOLD) * 0.03;
-  const afterMasYasaf2 = capitalAboveThreshold * 0.02;
-  const afterTotal = capitalTax + afterMasYasaf3 + afterMasYasaf2;
-
-  return {
-    annualSalary,
+}) =>
+  calculateLegacyRsuComparison({
+    rsuGain,
+    monthlySalary,
     monthsHeld,
-    creditsBase,
-    before: {
-      incomeTax: beforeBase,
-      masYasaf3: beforeMasYasaf,
-      total: beforeTotal,
-      effectiveRate: rsuGain > 0 ? beforeTotal / rsuGain : 0,
-    },
-    after: {
-      capitalTax,
-      masYasaf3: afterMasYasaf3,
-      masYasaf2: afterMasYasaf2,
-      total: afterTotal,
-      effectiveRate: rsuGain > 0 ? afterTotal / rsuGain : 0,
-    },
-    favoredTrack: monthsHeld >= 24 ? 'after' : 'before',
-    savingsByWaiting: beforeTotal - afterTotal,
-    thresholdGap: MAS_YASAF_THRESHOLD - (annualSalary + rsuGain),
-  };
-};
+    gender,
+  });
 
 export const calculatePensionPayout = ({
   accumulation,
@@ -597,3 +503,49 @@ export const projectFeeImpact = ({
     line,
   };
 };
+
+/**
+ * Compares two salary scenarios via the shared salary engine.
+ */
+export const compareScenarios = (
+  baseInput: MonthlySalaryInput,
+  modifiedInput: MonthlySalaryInput,
+) => compareScenariosEngine(baseInput, modifiedInput);
+
+/**
+ * Returns a richer RSU summary without changing the legacy comparison function.
+ */
+export const calculateRsuScenario = (input: EnhancedRsuInput) =>
+  calculateEnhancedRsuResult(input);
+
+/**
+ * Returns a full salary + RSU financial summary for UI and automation consumers.
+ */
+export const getFullFinancialSummary = (input: FullFinancialSummaryInput) =>
+  getFullFinancialSummaryEngine(input);
+
+/**
+ * Generates dynamic insights from a structured financial summary.
+ */
+export const generateInsights = (result: ReturnType<typeof getFullFinancialSummaryEngine>) =>
+  generateInsightsEngine(result);
+
+/**
+ * Returns top-line KPI values for dashboard cards.
+ */
+export const getKpiSummary = (result: ReturnType<typeof getFullFinancialSummaryEngine>) =>
+  getKpiSummaryEngine(result);
+
+/**
+ * Returns chart-friendly tax and net distribution rows.
+ */
+export const getTaxDistribution = (result: ReturnType<typeof getFullFinancialSummaryEngine>) =>
+  getTaxDistributionEngine(result);
+
+/**
+ * Returns a concise narrative explanation for the current result.
+ */
+export const getNarrativeSummary = (result: ReturnType<typeof getFullFinancialSummaryEngine>) =>
+  getNarrativeSummaryEngine(result);
+
+export { validateMonthlySalaryInput, validateRsuInput };

@@ -31,12 +31,20 @@ import {
   calculateAnnualRefund,
   calculateMonthlySalary,
   calculateRsuTax,
+  compareScenarios,
   calculatePensionPayout,
   compactCurrency,
   currency,
+  generateInsights,
+  getFullFinancialSummary,
+  getKpiSummary,
+  getNarrativeSummary,
+  getTaxDistribution,
   percent,
   projectFeeImpact,
   projectPensionFromSalaryTimeline,
+  validateMonthlySalaryInput,
+  validateRsuInput,
 } from './utils';
 import { DegreeLevel, Gender, MaritalStatus } from './types';
 import type { SalaryTimelinePoint } from './utils';
@@ -170,6 +178,8 @@ export const SalaryPage = () => {
   const [rsuGain, setRsuGain] = useState(250000);
   const [monthsHeld, setMonthsHeld] = useState(20);
   const [salaryScenario, setSalaryScenario] = useState(35000);
+  const [compareGross, setCompareGross] = useState(32000);
+  const [comparePensionRate, setComparePensionRate] = useState(0.07);
   const result = useMemo(
     () => calculateMonthlySalary({ gross, pensionRate, gender, children, maritalStatus, degree }),
     [gross, pensionRate, gender, children, maritalStatus, degree],
@@ -202,6 +212,55 @@ export const SalaryPage = () => {
   const annualSalaryOnlyBituachLeumi = result.bituachLeumi * 12;
   const annualSalaryOnlyHealth = result.health * 12;
   const annualSalaryOnlyPension = result.pensionDeduction * 12;
+  const currentSummary = useMemo(
+    () =>
+      getFullFinancialSummary({
+        gross,
+        pensionRate,
+        gender,
+        children,
+        maritalStatus,
+        degree,
+        rsu: {
+          rsuGain,
+          monthlySalary: gross,
+          monthsHeld,
+          gender,
+          track: monthsHeld >= 24 ? 'capital_gains' : 'ordinary_income',
+          totalGrantValue: rsuGain,
+          vestedFraction: Math.min(1, monthsHeld / 48),
+          growthRate: 0,
+          monthsUntilSale: 0,
+        },
+      }),
+    [gross, pensionRate, gender, children, maritalStatus, degree, rsuGain, monthsHeld],
+  );
+  const currentInsights = useMemo(() => generateInsights(currentSummary), [currentSummary]);
+  const currentWarnings = useMemo(
+    () => [
+      ...validateMonthlySalaryInput({ gross, pensionRate, children, gender, maritalStatus, degree }),
+      ...validateRsuInput({ rsuGain, monthlySalary: gross, monthsHeld, gender }),
+    ],
+    [gross, pensionRate, children, gender, maritalStatus, degree, rsuGain, monthsHeld],
+  );
+  const scenarioComparison = useMemo(
+    () =>
+      compareScenarios(
+        { gross, pensionRate, gender, children, maritalStatus, degree },
+        {
+          gross: compareGross,
+          pensionRate: comparePensionRate,
+          gender,
+          children,
+          maritalStatus,
+          degree,
+        },
+      ),
+    [gross, pensionRate, gender, children, maritalStatus, degree, compareGross, comparePensionRate],
+  );
+  const kpiSummary = useMemo(() => getKpiSummary(currentSummary), [currentSummary]);
+  const taxDistribution = useMemo(() => getTaxDistribution(currentSummary), [currentSummary]);
+  const narrativeSummary = useMemo(() => getNarrativeSummary(currentSummary), [currentSummary]);
   return (
     <div className="space-y-6">
       <PageHeader
@@ -263,6 +322,11 @@ export const SalaryPage = () => {
               ? `המסלול ההוני פעיל. החיסכון מול מסלול פירותי מוערך ב-${currency(rsuResult.savingsByWaiting)}.`
               : `כרגע המכירה נופלת למסלול פירותי. המתנה ל-24 חודשים עשויה לחסוך בערך ${currency(rsuResult.savingsByWaiting)}.`}
           </Insight>
+          {currentWarnings.map((warning) => (
+            <Insight key={`${warning.field}-${warning.message}`} tone="gold">
+              {warning.message}
+            </Insight>
+          ))}
         </Panel>
         <div className="grid gap-6">
           <Panel>
@@ -282,6 +346,67 @@ export const SalaryPage = () => {
               <MetricCard label="בריאות" value={currency(result.health)} accent="text-danger" />
               <MetricCard label="פנסיה" value={currency(result.pensionDeduction)} accent="text-sky-400" />
               <MetricCard label="שווי נקודות זיכוי" value={currency(result.creditValue)} helper={`${result.creditPoints.toFixed(2)} נק׳`} />
+            </div>
+            <div className="mt-6 grid gap-4 md:grid-cols-4">
+              {kpiSummary.map((item) => (
+                <MetricCard
+                  key={item.label}
+                  label={`Engine: ${item.label}`}
+                  value={item.label.includes('מס אפקטיבי') ? percent(item.value) : currency(item.value)}
+                  accent={
+                    item.tone === 'positive'
+                      ? 'text-success'
+                      : item.tone === 'negative'
+                        ? 'text-danger'
+                        : item.tone === 'warning'
+                          ? 'text-warning'
+                          : 'text-text'
+                  }
+                />
+              ))}
+            </div>
+            <div className="mt-5 rounded-3xl border border-white/10 bg-white/[0.03] p-4 text-sm leading-7 text-muted">
+              {narrativeSummary}
+            </div>
+          </Panel>
+          <Panel>
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="font-heading text-xl text-text">השוואת תרחישים</h2>
+              <span className="text-xs text-muted">Compare engine</span>
+            </div>
+            <div className="grid gap-5 xl:grid-cols-[0.9fr_1.1fr]">
+              <div className="space-y-4">
+                <Field label="שכר חלופי" hint={currency(compareGross)}>
+                  <SliderField value={compareGross} min={1000} max={80000} step={500} onChange={setCompareGross} accent="#f0a500" />
+                </Field>
+                <Field label="פנסיה בתרחיש חלופי" hint={percent(comparePensionRate)}>
+                  <SliderField value={comparePensionRate} min={0} max={0.07} step={0.005} onChange={setComparePensionRate} accent="#00d4aa" />
+                </Field>
+              </div>
+              <div className="grid gap-4 md:grid-cols-2">
+                <MetricCard label="שינוי בנטו" value={currency(scenarioComparison.deltaNet)} accent={scenarioComparison.deltaNet >= 0 ? 'text-success' : 'text-danger'} />
+                <MetricCard label="שינוי במס הכולל" value={currency(scenarioComparison.deltaTax)} accent={scenarioComparison.deltaTax <= 0 ? 'text-success' : 'text-danger'} />
+                <MetricCard label="שינוי במס אפקטיבי" value={percent(scenarioComparison.deltaEffectiveRate)} accent="text-warning" />
+                <MetricCard label="שינוי יחסי בנטו" value={percent(scenarioComparison.percentageChange)} accent={scenarioComparison.percentageChange >= 0 ? 'text-success' : 'text-danger'} />
+              </div>
+            </div>
+          </Panel>
+          <Panel>
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="font-heading text-xl text-text">Insights דינמיים</h2>
+              <span className="text-xs text-muted">Based on current engine result</span>
+            </div>
+            <div className="grid gap-3">
+              {currentInsights.map((insight, index) => (
+                <div key={index} className="rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3 text-sm text-muted">
+                  {insight}
+                </div>
+              ))}
+              {currentInsights.length === 0 ? (
+                <div className="rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3 text-sm text-muted">
+                  לא זוהו תובנות חריגות בתרחיש הנוכחי.
+                </div>
+              ) : null}
             </div>
           </Panel>
           <Panel className="h-[320px]">
@@ -316,6 +441,20 @@ export const SalaryPage = () => {
                 <Bar dataKey="pension" stackId="salaryAnnual" fill="#60a5fa" name="פנסיה שנתית" />
               </BarChart>
             </ResponsiveContainer>
+          </Panel>
+          <Panel>
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="font-heading text-xl text-text">Tax Distribution API View</h2>
+              <span className="text-xs text-muted">logic layer support</span>
+            </div>
+            <div className="grid gap-3 md:grid-cols-5">
+              {taxDistribution.map((item) => (
+                <div key={item.label} className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+                  <div className="text-xs text-muted">{item.label}</div>
+                  <div className="mt-2 font-heading text-xl text-text">{currency(item.value)}</div>
+                </div>
+              ))}
+            </div>
           </Panel>
           <Panel>
             <div className="mb-5 flex items-center justify-between">
